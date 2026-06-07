@@ -53,10 +53,35 @@ app = FastAPI()
 templates = Jinja2Templates(directory="backend/templates")
 templates.env.globals.update(enumerate=enumerate)
 
+
+def get_combined_leaderboard(game: str, db: Session):
+    redis_scores = redis_client.zrevrange(f"leaderboard:{game}", 0, -1, withscores=True)
+    sqlite_scores = db.query(Score).filter(Score.game == game).all()
+
+    scores_by_username = {}
+    for username, score in redis_scores:
+        scores_by_username[username] = {"username": username, "score": score, "source": "Redis"}
+
+    for score in sqlite_scores:
+        user = db.query(User).filter(User.id == score.user_id).first()
+        if user:
+            existing = scores_by_username.get(user.username)
+            if existing is None or score.score > existing["score"]:
+                scores_by_username[user.username] = {"username": user.username, "score": score.score, "source": "SQLite"}
+
+    return sorted(scores_by_username.values(), key=lambda x: x["score"], reverse=True)
+
+
 # Home page
 @app.get("/", response_class=HTMLResponse)
-async def home(request: Request):
-    return templates.TemplateResponse("base.html", {"request": request})
+async def home(request: Request, db: Session = Depends(get_db)):
+    redis_game_keys = redis_client.keys("leaderboard:*")
+    redis_games = [key.split(":", 1)[1] for key in redis_game_keys]
+    sqlite_games = [row[0] for row in db.query(Score.game).distinct().all()]
+    games = sorted(set(redis_games + sqlite_games))
+
+    leaderboards = {game: get_combined_leaderboard(game, db) for game in games}
+    return templates.TemplateResponse("index.html", {"request": request, "leaderboards": leaderboards})
 
 # Login page
 @app.get("/login", response_class=HTMLResponse)
@@ -83,18 +108,20 @@ async def leaderboard_page(request: Request, game: str, db: Session = Depends(ge
     # Fetch all scores from SQLite (persistent score history)
     sqlite_scores = db.query(Score).filter(Score.game == game).all()
 
-    # Combine Redis and SQLite scores
-    all_scores = []
+    # Combine Redis and SQLite scores, but keep only the best score per username
+    scores_by_username = {}
+
     for username, score in redis_scores:
-        all_scores.append({"username": username, "score": score, "source": "Redis"})
+        scores_by_username[username] = {"username": username, "score": score, "source": "Redis"}
 
     for score in sqlite_scores:
         user = db.query(User).filter(User.id == score.user_id).first()
         if user:
-            all_scores.append({"username": user.username, "score": score.score, "source": "SQLite"})
+            existing = scores_by_username.get(user.username)
+            if existing is None or score.score > existing["score"]:
+                scores_by_username[user.username] = {"username": user.username, "score": score.score, "source": "SQLite"}
 
-    # Sort all scores by score in descending order
-    all_scores.sort(key=lambda x: x["score"], reverse=True)
+    all_scores = sorted(scores_by_username.values(), key=lambda x: x["score"], reverse=True)
 
     return templates.TemplateResponse("leaderboard.html", {"request": request, "game": game, "leaderboard": all_scores})
 

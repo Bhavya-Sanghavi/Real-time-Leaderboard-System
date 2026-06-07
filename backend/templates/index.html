@@ -1,32 +1,47 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Leaderboard - {{ game }}</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-  </head>
-  <body class="bg-gray-100">
-    <div class="container mx-auto p-4">
-      <h1 class="text-3xl font-bold mb-4">Leaderboard - {{ game }}</h1>
-      <table class="min-w-full bg-white border">
-        <thead>
-          <tr>
-            <th class="py-2 px-4 border-b">Rank</th>
-            <th class="py-2 px-4 border-b">Username</th>
-            <th class="py-2 px-4 border-b">Score</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for rank, (username, score) in enumerate(leaderboard, start=1) %}
-          <tr>
-            <td class="py-2 px-4 border-b">{{ rank }}</td>
-            <td class="py-2 px-4 border-b">{{ username }}</td>
-            <td class="py-2 px-4 border-b">{{ score }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </body>
-</html>
+{% extends "base.html" %}
+
+{% block content %}
+<h1 class="text-3xl font-bold mb-6">All Game Leaderboards</h1>
+{% if leaderboards %}
+  {% for game, entries in leaderboards.items() %}
+    <section class="mb-10">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-4">
+        <h2 class="text-2xl font-semibold">{{ game }}</h2>
+        <a href="/leaderboard/{{ game }}" class="text-blue-600 hover:underline">View full {{ game }} leaderboard</a>
+      </div>
+      <div class="overflow-x-auto bg-white rounded-lg shadow-sm border">
+        <table class="min-w-full table-auto">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="py-3 px-4 border-b text-center">Rank</th>
+              <th class="py-3 px-4 border-b text-left">Username</th>
+              <th class="py-3 px-4 border-b text-center">Score</th>
+              <th class="py-3 px-4 border-b text-left">Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if entries %}
+              {% for rank, entry in enumerate(entries, start=1) %}
+              <tr class="hover:bg-gray-50">
+                <td class="py-2 px-4 border-b text-center">{{ rank }}</td>
+                <td class="py-2 px-4 border-b text-left">{{ entry.username }}</td>
+                <td class="py-2 px-4 border-b text-center">{{ entry.score }}</td>
+                <td class="py-2 px-4 border-b text-left">{{ entry.source }}</td>
+              </tr>
+              {% endfor %}
+            {% else %}
+              <tr>
+                <td colspan="4" class="py-4 px-4 text-center text-gray-500">No scores yet for this game.</td>
+              </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endfor %}
+{% else %}
+  <div class="p-6 bg-white rounded-lg shadow-sm text-center">
+    <p class="text-gray-600">No leaderboards available yet. Submit a score to get started.</p>
+  </div>
+{% endif %}
+{% endblock %}
